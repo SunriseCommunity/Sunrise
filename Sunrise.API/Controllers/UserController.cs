@@ -220,7 +220,7 @@ public class UserController(BeatmapService beatmapService, DatabaseService datab
         if (string.IsNullOrWhiteSpace(request.RestrictionReason))
             return Problem(ApiErrorResponse.Detail.RestrictionReasonMustBeProvided, statusCode: StatusCodes.Status400BadRequest);
 
-        var restrictUserResult = await database.Users.Moderation.RestrictPlayer(user.Id, currentUser.Id, request.RestrictionReason, TimeSpan.FromDays(365 * 10), ip);
+        var restrictUserResult = await database.Users.Moderation.RestrictPlayer(user.Id, currentUser.Id, request.RestrictionReason, TimeSpan.FromDays(365 * 10), ip, request.ModComment);
         if (restrictUserResult.IsFailure)
             return Problem(restrictUserResult.Error, statusCode: StatusCodes.Status500InternalServerError);
 

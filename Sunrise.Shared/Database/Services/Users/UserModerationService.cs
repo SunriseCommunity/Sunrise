@@ -85,7 +85,7 @@ public class UserModerationService(
         });
     }
 
-    public async Task<Result> RestrictPlayer(int userId, int? executorId, string reason, TimeSpan? expiresAfter = null, string? executorIp = null)
+    public async Task<Result> RestrictPlayer(int userId, int? executorId, string reason, TimeSpan? expiresAfter = null, string? executorIp = null, string? modComment = null)
     {
         return await databaseService.Value.CommitAsTransactionAsync(async () =>
         {
@@ -94,6 +94,7 @@ public class UserModerationService(
                 UserId = userId,
                 ExecutorId = executorId,
                 Reason = reason,
+                ModComment = modComment,
                 ExpiryDate = DateTime.UtcNow.Add(expiresAfter ?? TimeSpan.FromDays(365))
             };
 
@@ -131,7 +132,7 @@ public class UserModerationService(
                 {
                     var ip = executorIp ?? "127.0.0.1";
                     var userEventAction = new UserEventAction(executorUser, ip, userId, user);
-                    var eventResult = await databaseService.Value.Events.Users.AddUserRestrictEvent(userEventAction, reason, restriction.ExpiryDate);
+                    var eventResult = await databaseService.Value.Events.Users.AddUserRestrictEvent(userEventAction, reason, modComment, restriction.ExpiryDate);
                     if (eventResult.IsFailure)
                         throw new ApplicationException(eventResult.Error);
                 }

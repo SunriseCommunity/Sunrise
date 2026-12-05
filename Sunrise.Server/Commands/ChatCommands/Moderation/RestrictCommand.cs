@@ -15,7 +15,7 @@ public class RestrictCommand : IChatCommand
     {
         if (args == null || args.Length < 2)
         {
-            ChatCommandRepository.SendMessage(session, $"Usage: {Configuration.BotPrefix}restrict <user id> <reason>");
+            ChatCommandRepository.SendMessage(session, $"Usage: {Configuration.BotPrefix}restrict <user id> <reason> [| <mod comment>]");
             return;
         }
 
@@ -25,7 +25,9 @@ public class RestrictCommand : IChatCommand
             return;
         }
 
-        var restrictionReason = string.Join(" ", args[1..]);
+        var restrictionParts = string.Join(" ", args[1..]).Split('|', 2, StringSplitOptions.TrimEntries);
+        var restrictionReason = restrictionParts[0];
+        var modComment = restrictionParts.Length > 1 && restrictionParts[1].Length > 0 ? restrictionParts[1] : null;
 
         if (restrictionReason.Length is < 3 or > 256)
         {
@@ -50,7 +52,7 @@ public class RestrictCommand : IChatCommand
             return;
         }
 
-        await database.Users.Moderation.RestrictPlayer(user.Id, session.UserId, restrictionReason, TimeSpan.FromDays(365 * 10), session.IpAddress);
+        await database.Users.Moderation.RestrictPlayer(user.Id, session.UserId, restrictionReason, TimeSpan.FromDays(365 * 10), session.IpAddress, modComment);
 
         var isRestricted = await database.Users.Moderation.IsUserRestricted(user.Id);
 

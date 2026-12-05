@@ -11,6 +11,7 @@ using Sunrise.Shared.Database;
 using Sunrise.Shared.Database.Extensions;
 using Sunrise.Shared.Database.Models;
 using Sunrise.Shared.Database.Objects;
+using Sunrise.Shared.Enums.Users;
 using Sunrise.Shared.Objects;
 using Sunrise.Shared.Repositories;
 using GameMode = Sunrise.Shared.Enums.Beatmaps.GameMode;
@@ -57,12 +58,14 @@ public class ScoreController(DatabaseService database, SessionRepository session
     public async Task<IActionResult> GetScoreReplay([Range(1, int.MaxValue)] int id, CancellationToken ct = default)
     {
         var session = HttpContext.GetCurrentSession();
+        var isAdmin = HttpContext.GetCurrentUserOrThrow().Privilege.HasFlag(UserPrivilege.Admin);
 
         var score = await database.Scores.GetScore(id,
             new QueryOptions(true)
             {
                 QueryModifier = query => query.Cast<Score>().IncludeUser()
             },
+            filterValidScores: !isAdmin,
             ct: ct);
 
         if (score == null)
