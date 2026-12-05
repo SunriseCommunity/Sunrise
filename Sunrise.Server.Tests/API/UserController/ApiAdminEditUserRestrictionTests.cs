@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using osu.Shared;
 using Sunrise.API.Objects.Keys;
 using Sunrise.API.Serializable.Request;
@@ -15,6 +16,7 @@ using Sunrise.Shared.Enums.Beatmaps;
 using Sunrise.Shared.Enums.Scores;
 using Sunrise.Shared.Enums.Users;
 using Sunrise.Shared.Extensions.Beatmaps;
+using Sunrise.Shared.Extensions.Users;
 using Sunrise.Tests.Abstracts;
 using Sunrise.Tests.Extensions;
 using Sunrise.Tests.Services.Mock;
@@ -216,6 +218,55 @@ public class ApiAdminEditUserRestrictionTests(IntegrationDatabaseFixture fixture
         Assert.Equal(UserEventType.Restrict, restrictEvent.EventType);
         Assert.Contains("Test restriction reason", restrictEvent.JsonData);
         Assert.Contains(adminUser.Id.ToString(), restrictEvent.JsonData);
+    }
+
+    [Fact]
+    public async Task TestAdminRestrictUserWithModCommentHiddenFromRestrictedUser()
+    {
+        // Arrange
+        var client = App.CreateClient().UseClient("api");
+
+        var adminUser = _mocker.User.GetRandomUser();
+        adminUser.Privilege = UserPrivilege.Admin;
+        await CreateTestUser(adminUser);
+
+        var password = _mocker.User.GetRandomPassword();
+        var targetUser = _mocker.User.GetRandomUser();
+        targetUser.Passhash = password.GetPassHash();
+        await CreateTestUser(targetUser);
+
+        client.UseUserAuthToken(await GetUserAuthTokens(adminUser));
+
+        // Act
+        var response = await client.PostAsJsonAsync($"user/{targetUser.Id}/edit/restriction",
+            new EditUserRestrictionRequest
+            {
+                IsRestrict = true,
+                RestrictionReason = "Test restriction reason",
+                ModComment = "Test mod comment"
+            });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var restriction = await Database.DbContext.Restrictions.AsNoTracking().SingleAsync(r => r.UserId == targetUser.Id);
+        Assert.Equal("Test restriction reason", restriction.Reason);
+        Assert.Equal("Test mod comment", restriction.ModComment);
+
+        var eventsResponse = await client.GetAsync($"user/{targetUser.Id}/events?types={UserEventType.Restrict}");
+        Assert.Equal(HttpStatusCode.OK, eventsResponse.StatusCode);
+        Assert.Contains("Test mod comment", await eventsResponse.Content.ReadAsStringAsync());
+
+        var tokenResponse = await App.CreateClient().UseClient("api").PostAsJsonAsync("auth/token",
+            new TokenRequest
+            {
+                Username = targetUser.Username,
+                Password = password
+            });
+        Assert.Equal(HttpStatusCode.Forbidden, tokenResponse.StatusCode);
+
+        var problem = await tokenResponse.Content.ReadFromJsonAsyncWithAppConfig<ProblemDetails>();
+        Assert.Equal(ApiErrorResponse.Detail.YourAccountIsRestricted("Test restriction reason"), problem?.Detail);
     }
 
     [Fact]

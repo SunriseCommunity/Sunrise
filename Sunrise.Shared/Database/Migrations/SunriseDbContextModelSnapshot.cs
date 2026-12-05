@@ -303,6 +303,9 @@ namespace Sunrise.Shared.Database.Migrations
                     b.Property<DateTime>("ExpiryDate")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("ModComment")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("longtext");

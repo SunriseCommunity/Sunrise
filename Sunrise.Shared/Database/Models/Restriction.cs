@@ -18,6 +18,7 @@ public class Restriction
 
     public int? ExecutorId { get; set; }
     public string Reason { get; set; }
+    public string? ModComment { get; set; }
     public DateTime Date { get; set; } = DateTime.UtcNow;
     public DateTime ExpiryDate { get; set; } = DateTime.MaxValue;
 }

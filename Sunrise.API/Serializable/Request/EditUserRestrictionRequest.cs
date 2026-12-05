@@ -13,4 +13,8 @@ public class EditUserRestrictionRequest
     [MinLength(3)]
     [MaxLength(256)]
     public string? RestrictionReason { get; set; }
+
+    [JsonPropertyName("mod_comment")]
+    [MaxLength(1024)]
+    public string? ModComment { get; set; }
 }

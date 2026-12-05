@@ -287,11 +287,12 @@ public class UserEventService(SunriseDbContext dbContext)
         return await AddUserEvent(UserEventType.ChangeFriendshipStatus, userEventAction, data);
     }
 
-    public async Task<Result> AddUserRestrictEvent(UserEventAction userEventAction, string reason, DateTime expiryDate)
+    public async Task<Result> AddUserRestrictEvent(UserEventAction userEventAction, string reason, string? modComment, DateTime expiryDate)
     {
         var data = new
         {
             Reason = reason,
+            ModComment = modComment,
             ExpiryDate = expiryDate,
             UpdatedById = userEventAction.ExecutorUser.Id
         };
