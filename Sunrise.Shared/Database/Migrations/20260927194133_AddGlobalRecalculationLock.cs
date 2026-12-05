@@ -22,7 +22,10 @@ namespace Sunrise.Shared.Database.Migrations
                 name: "CalculationVersionId",
                 table: "score",
                 type: "int",
-                nullable: true);
+                nullable: true,
+                defaultValue: 1);
+
+            migrationBuilder.Sql("ALTER TABLE score ALTER COLUMN CalculationVersionId SET DEFAULT NULL;");
 
             migrationBuilder.CreateTable(
                 name: "beatmap_hash_status",
@@ -127,7 +130,6 @@ namespace Sunrise.Shared.Database.Migrations
                 unique: true);
 
             migrationBuilder.Sql("INSERT INTO calculation_version (Id, RosuVersion, SunriseRevision) VALUES (1, '3.1.0', 1);");
-            migrationBuilder.Sql("UPDATE score SET CalculationVersionId = 1;");
             migrationBuilder.Sql("INSERT INTO calculation_run (TargetVersionId, Phase, StartedAt, FinishedAt, IsSuperseded, IsForced) VALUES (1, 4, UTC_TIMESTAMP(), UTC_TIMESTAMP(), 0, 0);");
             migrationBuilder.Sql(@"
                 INSERT INTO beatmap_hash_status (BeatmapHash, BeatmapId, Status, CheckedAt, MissCount)
@@ -146,6 +148,8 @@ namespace Sunrise.Shared.Database.Migrations
             migrationBuilder.DropColumn(
                 name: "BeatmapStatus",
                 table: "score");
+
+            migrationBuilder.Sql("SET foreign_key_checks = 0;");
 
             migrationBuilder.AddForeignKey(
                 name: "FK_score_beatmap_hash_status_BeatmapHash",
@@ -168,6 +172,8 @@ namespace Sunrise.Shared.Database.Migrations
                 column: "RunId",
                 principalTable: "calculation_run",
                 principalColumn: "Id");
+
+            migrationBuilder.Sql("SET foreign_key_checks = 1;");
         }
 
         /// <inheritdoc />
