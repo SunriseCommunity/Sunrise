@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using CSharpFunctionalExtensions;
-using Hangfire;
 using HOPEless.Bancho;
 using HOPEless.Bancho.Objects;
 using HOPEless.osu;
@@ -24,12 +23,10 @@ public class SessionRepository
     private readonly MatchRepository _matches;
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
 
-    public SessionRepository(ChatChannelRepository channels, MatchRepository matches, IRecurringJobManager recurringJobManager)
+    public SessionRepository(ChatChannelRepository channels, MatchRepository matches)
     {
         _channels = channels;
         _matches = matches;
-
-        recurringJobManager.AddOrUpdate("ClearInactiveSessions", () => ClearInactiveSessions(), "*/1 * * * *");
     }
 
     public void WriteToAllSessions(PacketType type, object data, int ignoreUserId = -1)

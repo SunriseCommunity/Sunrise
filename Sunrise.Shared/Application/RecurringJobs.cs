@@ -12,6 +12,8 @@ using Sunrise.Shared.Database.Objects;
 using Sunrise.Shared.Enums;
 using Sunrise.Shared.Enums.Leaderboards;
 using Sunrise.Shared.Enums.Users;
+using Sunrise.Shared.Repositories;
+using Sunrise.Shared.Repositories.Multiplayer;
 using Sunrise.Shared.Services;
 using GameMode = Sunrise.Shared.Enums.Beatmaps.GameMode;
 
@@ -19,18 +21,26 @@ namespace Sunrise.Shared.Application;
 
 public class RecurringJobs
 {
-    public static void Initialize()
-    {
-        RecurringJob.AddOrUpdate("Backup database", () => BackupDatabase(CancellationToken.None), "0 3 * * *"); // At 03:00 UTC
+    private static readonly TimeSpan DatabaseBackupTimeout = TimeSpan.FromHours(1);
 
-        RecurringJob.AddOrUpdate("Save users stats snapshots", () => SaveUsersStatsSnapshots(CancellationToken.None), "59 23 * * *"); // At 23:59 UTC
+    public static void Initialize(IRecurringJobManager recurringJobManager)
+    {
+        recurringJobManager.AddOrUpdate("Backup database", () => BackupDatabase(CancellationToken.None), "0 3 * * *"); // At 03:00 UTC
+
+        recurringJobManager.AddOrUpdate("Save users stats snapshots", () => SaveUsersStatsSnapshots(CancellationToken.None), "59 23 * * *"); // At 23:59 UTC
 
         // TODO: Disabling inactive users wasn't fully thought through. I would keep it as deprecated for now and maybe revisit it in the future.
-        // RecurringJob.AddOrUpdate("Disable inactive users", () => DisableInactiveUsers(CancellationToken.None), "0 1 * * *"); // At 01:00 UTC
+        // recurringJobManager.AddOrUpdate("Disable inactive users", () => DisableInactiveUsers(CancellationToken.None), "0 1 * * *"); // At 01:00 UTC
 
-        RecurringJob.AddOrUpdate("Refresh users hypes", () => RefreshUsersHypes(CancellationToken.None), "0 0 * * 1"); // At 00:00 UTC on Monday
+        recurringJobManager.AddOrUpdate("Refresh users hypes", () => RefreshUsersHypes(CancellationToken.None), "0 0 * * 1"); // At 00:00 UTC on Monday
 
-        RecurringJob.AddOrUpdate("Refresh server bot account", () => RefreshServerBotAccount(CancellationToken.None), "*/1 * * * *"); // Every minute
+        recurringJobManager.AddOrUpdate("Refresh server bot account", () => RefreshServerBotAccount(CancellationToken.None), "*/1 * * * *"); // Every minute
+
+        recurringJobManager.AddOrUpdate<SessionRepository>("ClearInactiveSessions", sessions => sessions.ClearInactiveSessions(), "*/1 * * * *"); // Every minute
+
+        recurringJobManager.AddOrUpdate<MatchRepository>("ClearInactiveMatches", matches => matches.ClearInactiveMatches(), Cron.Minutely);
+
+        recurringJobManager.AddOrUpdate("Fetch database metrics", () => SunriseMetrics.RefreshDatabaseMetricsAsync(), "*/1 * * * *");
     }
 
     public static async Task RefreshServerBotAccount(CancellationToken ct)
@@ -206,6 +216,7 @@ public class RecurringJobs
         Log.Information("Finished recalculating disabled users stats");
     }
 
+    [AutomaticRetry(Attempts = 0)]
     public static async Task BackupDatabase(CancellationToken ct)
     {
         var dataFolderPath = Path.Combine(Configuration.DataPath, "Files");
@@ -283,34 +294,35 @@ public class RecurringJobs
 
     private static async Task<Result<string>> CreateDatabaseBackup(string databaseBackupFilePathString, CancellationToken ct)
     {
-        var backupDatabaseTask = Task.Run(async () =>
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(DatabaseBackupTimeout);
+
+        await using var conn = new MySqlConnection(Configuration.DatabaseConnectionString);
+        await using var cmd = new MySqlCommand { Connection = conn };
+        using var mb = new MySqlBackup(cmd);
+
+        var databaseBackupFilename = string.Format(databaseBackupFilePathString, mb.Database.Name, DateTime.UtcNow.ToString("yyyyMMddHHmmss"));
+
+        try
+        {
+            await conn.OpenAsync(timeoutCts.Token);
+
+            await using (timeoutCts.Token.Register(mb.StopAllProcess))
             {
-                try
-                {
-                    await using var conn = new MySqlConnection(Configuration.DatabaseConnectionString);
-                    await using var cmd = new MySqlCommand();
-                    using var mb = new MySqlBackup(cmd);
+                await Task.Run(() => mb.ExportToFile(databaseBackupFilename));
+            }
 
-                    var databaseBackupFilename = string.Format(databaseBackupFilePathString, mb.Database.Name, DateTime.UtcNow.ToString("yyyyMMddHHmmss"));
+            timeoutCts.Token.ThrowIfCancellationRequested();
 
-                    cmd.Connection = conn;
-                    await conn.OpenAsync(ct);
-                    mb.ExportToFile(databaseBackupFilename);
-                    await conn.CloseAsync();
+            return databaseBackupFilename;
+        }
+        catch (Exception ex)
+        {
+            if (File.Exists(databaseBackupFilename))
+                File.Delete(databaseBackupFilename);
 
-                    return databaseBackupFilename;
-                }
-                catch (Exception ex)
-                {
-                    return Result.Failure<string>(ex.Message);
-                }
-            },
-            ct);
-
-        if (await Task.WhenAny(backupDatabaseTask, Task.Delay(60_000, ct)) == backupDatabaseTask)
-            return await backupDatabaseTask;
-
-        return Result.Failure<string>("Database backup operation timed out");
+            return Result.Failure<string>(timeoutCts.IsCancellationRequested ? "Database backup operation timed out" : ex.Message);
+        }
     }
 
     private static IEnumerable<string> GetFilesRecursively(string directory, CancellationToken ct = default)

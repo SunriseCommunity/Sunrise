@@ -273,7 +273,7 @@ public static class Bootstrap
 
             builder.Services.AddHangfire(config =>
             {
-                config.UseStorage(new MySqlStorage($"{Configuration.HangfireMysqlConnection};database=hangfire;Allow User Variables=true",
+                config.UseStorage(new MySqlStorage($"{Configuration.HangfireMysqlConnection};database=hangfire;Allow User Variables=true;Use XA Transactions=false",
                     new MySqlStorageOptions
                     {
                         TablesPrefix = "Hangfire_",

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Hangfire;
 using HOPEless.Bancho;
 using HOPEless.Bancho.Objects;
 using Sunrise.Shared.Objects.Multiplayer;
@@ -16,11 +15,6 @@ public class MatchRepository
     private readonly ConcurrentDictionary<int, Session> _sessionsInLobby = new();
 
     private int _matchIdCounter;
-
-    public MatchRepository(IRecurringJobManager recurringJobManager)
-    {
-        recurringJobManager.AddOrUpdate("ClearInactiveMatches", () => ClearInactiveMatches(), Cron.Minutely);
-    }
 
     public IEnumerable<MultiplayerMatch> GetMatches()
     {

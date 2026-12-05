@@ -1,5 +1,4 @@
 using System.Diagnostics.Metrics;
-using Hangfire;
 using HOPEless.Bancho;
 using Microsoft.Extensions.DependencyInjection;
 using osu.Shared;
@@ -204,8 +203,6 @@ public class SunriseMetrics
                 Log.Warning(ex, "Failed to refresh database metrics during startup.");
             }
         });
-
-        RecurringJob.AddOrUpdate("Fetch database metrics", () => RefreshDatabaseMetricsAsync(), "*/1 * * * *");
     }
 
 

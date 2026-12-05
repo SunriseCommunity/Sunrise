@@ -35,6 +35,8 @@ builder.Configure();
 
 var app = builder.Build();
 
+var recurringJobManager = app.Services.GetRequiredService<IRecurringJobManager>();
+
 // TODO: Authorisation doesn't work correctly, for security reasons I'm going to disable it completely for now. Thanks to vertexxdev for reporting this.
 // app.UseHangfireDashboard("/hangfire",
 //     new DashboardOptions
@@ -56,8 +58,8 @@ app.UseWebSockets();
 app.Configure();
 
 app.WarmUpSingletons();
-RecurringJobs.Initialize();
-ProcessingJobs.Initialize();
+RecurringJobs.Initialize(recurringJobManager);
+ProcessingJobs.Initialize(recurringJobManager);
 
 if (Configuration.ClearCacheOnStartup)
 {
