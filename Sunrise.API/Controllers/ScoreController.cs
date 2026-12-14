@@ -12,6 +12,7 @@ using Sunrise.Shared.Database.Extensions;
 using Sunrise.Shared.Database.Models;
 using Sunrise.Shared.Database.Objects;
 using Sunrise.Shared.Enums.Users;
+using Sunrise.Shared.Extensions.Beatmaps;
 using Sunrise.Shared.Objects;
 using Sunrise.Shared.Repositories;
 using GameMode = Sunrise.Shared.Enums.Beatmaps.GameMode;
@@ -112,5 +113,42 @@ public class ScoreController(DatabaseService database, SessionRepository session
         var parsedScores = scoresWithRanks.Select(entry => new ScoreResponse(sessions, entry.Score, entry.LeaderboardPosition)).ToList();
 
         return Ok(new ScoresResponse(parsedScores, totalCount));
+    }
+
+    [HttpGet("/score/top/admin")]
+    [Authorize("RequireAdmin")]
+    [EndpointDescription("Admin: get best scores on the server ordered by id, including Qualified and Loved beatmaps")]
+    [ProducesResponseType(typeof(ProblemDetailsResponseType), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(CursorScoresResponse), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTopScoresAdmin(
+        [FromQuery(Name = "mode")] GameMode mode,
+        [Range(1, 100)] [FromQuery(Name = "limit")]
+        int limit = 50,
+        [Range(0, int.MaxValue)] [FromQuery(Name = "cursor")]
+        int cursor = 0,
+        CancellationToken ct = default)
+    {
+        var (scores, _) = await database.Scores.GetBestScoresByGameMode(mode,
+            new QueryOptions(true, new Pagination(1, limit + 1))
+            {
+                QueryModifier = query => query.Cast<Score>().IncludeUser(),
+                IgnoreCountQueryIfExists = true
+            },
+            ct,
+            BeatmapStatusExtensions.ScoreableStatuses,
+            cursor);
+
+        int? nextCursor = null;
+        if (scores.Count > limit)
+        {
+            scores.RemoveAt(limit);
+            nextCursor = scores[^1].Id;
+        }
+
+        var scoresWithRanks = await database.Scores.GetScoresWithLeaderboardPositions(scores, ct);
+
+        var parsedScores = scoresWithRanks.Select(entry => new ScoreResponse(sessions, entry.Score, entry.LeaderboardPosition)).ToList();
+
+        return Ok(new CursorScoresResponse(parsedScores, nextCursor));
     }
 }
