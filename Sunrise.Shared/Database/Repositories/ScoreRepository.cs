@@ -60,9 +60,10 @@ public class ScoreRepository(SunriseDbContext dbContext, ScoreFileService scoreF
         });
     }
 
-    public async Task<(List<Score>, int)> GetBestScoresByGameMode(GameMode mode, QueryOptions? options = null, CancellationToken ct = default)
+    public async Task<(List<Score>, int)> GetBestScoresByGameMode(GameMode mode, QueryOptions? options = null, CancellationToken ct = default,
+        BeatmapStatus[]? allowedStatuses = null, int? afterId = null)
     {
-        var candidates = BuildVisibleScoresQuery(rankedOnly: true)
+        var candidates = BuildVisibleScoresQuery(allowedStatuses ?? BeatmapStatusExtensions.RankedStatuses)
             .Where(s => s.IsPassed && s.SubmissionStatus != SubmissionStatus.Failed && s.GameMode == EF.Constant(mode));
 
         if (!Configuration.UseNewPerformanceCalculationAlgorithm)
@@ -78,7 +79,7 @@ public class ScoreRepository(SunriseDbContext dbContext, ScoreFileService scoreF
             : nameof(Score.TotalScore);
 
         // Rank only IDs and ordering columns; load full score records after choosing winners.
-        var scoresQuery = dbContext.Scores
+        var winners = dbContext.Scores
             .FromSqlRaw($"""
                         SELECT s.* FROM score AS s
                         INNER JOIN (
@@ -91,10 +92,14 @@ public class ScoreRepository(SunriseDbContext dbContext, ScoreFileService scoreF
                             ) AS ranked
                             WHERE ranked.ScoreRank = 1
                         ) AS winners ON winners.Id = s.Id
-                        """)
-            .OrderByDescending(x => x.PerformancePoints)
-            .ThenBy(x => x.WhenPlayed)
-            .ThenBy(x => x.Id);
+                        """);
+
+        var scoresQuery = afterId != null
+            ? winners.Where(x => x.Id > afterId).OrderBy(x => x.Id)
+            : winners
+                .OrderByDescending(x => x.PerformancePoints)
+                .ThenBy(x => x.WhenPlayed)
+                .ThenBy(x => x.Id);
 
         var scores = await scoresQuery.UseQueryOptions(options).ToListAsync(cancellationToken: ct);
 
@@ -441,11 +446,11 @@ public class ScoreRepository(SunriseDbContext dbContext, ScoreFileService scoreF
             .ToDictionaryAsync(k => k.GameMode, v => v.Count, ct);
     }
 
-    private IQueryable<Score> BuildVisibleScoresQuery(bool rankedOnly = false)
+    private IQueryable<Score> BuildVisibleScoresQuery(BeatmapStatus[]? allowedStatuses = null)
     {
         var restrictedUsers = dbContext.Users.Where(u => u.AccountStatus == UserAccountStatus.Restricted).Select(u => u.Id);
-        var invalidBeatmaps = rankedOnly
-            ? dbContext.BeatmapHashStatuses.Where(b => !EF.Constant(BeatmapStatusExtensions.RankedStatuses).Contains(b.Status))
+        var invalidBeatmaps = allowedStatuses != null
+            ? dbContext.BeatmapHashStatuses.Where(b => !EF.Constant(allowedStatuses).Contains(b.Status))
             : dbContext.BeatmapHashStatuses.Where(b => b.Status == BeatmapStatus.Unknown);
         var invalidHashes = invalidBeatmaps.Select(b => b.BeatmapHash);
 
